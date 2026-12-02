@@ -120,9 +120,12 @@ section{background:var(--surface);border:1px solid var(--line);border-radius:12p
     repeating-linear-gradient(-45deg,rgba(255,255,255,.22) 0 1.5px,transparent 1.5px 9px),
     var(--back);
   box-shadow:inset 0 0 0 3px var(--back),inset 0 0 0 4.5px rgba(255,255,255,.55),0 4px 14px rgba(0,0,0,.4)}
-.again{position:absolute;bottom:calc(14px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);
-  font:500 .85rem var(--f-body);color:rgba(255,255,255,.45);background:none;border:0;padding:10px 16px;cursor:pointer}
-.again:focus-visible{outline:2px solid var(--accent);border-radius:6px}
+.showbar{position:absolute;left:0;right:0;bottom:calc(14px + env(safe-area-inset-bottom,0px));
+  display:flex;flex-direction:column;align-items:center;gap:6px}
+.again{font:500 .85rem var(--f-body);color:rgba(255,255,255,.45);background:none;border:0;padding:10px 16px;cursor:pointer}
+.again:focus-visible,.drawbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:8px}
+.drawbtn{font:600 1rem var(--f-body);color:var(--table-b);background:#fff;border:0;border-radius:10px;
+  padding:13px 26px;cursor:pointer;box-shadow:0 3px 10px rgba(0,0,0,.3)}
 @media (prefers-reduced-motion:reduce){.deck button,.flip .inner{transition:none}}
 </style>
 </head>
@@ -184,7 +187,10 @@ section{background:var(--surface);border:1px solid var(--line);border-radius:12p
   <div class="flip" id="flip" role="button" tabindex="0" aria-label="Retourner la carte">
     <div class="inner"><div class="side back"></div><div class="side face" id="flipFace"></div></div>
   </div>
-  <button class="again" id="again">Rejouer</button>
+  <div class="showbar">
+    <button class="drawbtn" id="draw" hidden>Nouveau tirage</button>
+    <button class="again" id="again">Rejouer</button>
+  </div>
 </div>
 
 <script>
@@ -200,7 +206,7 @@ let lang='fr';
 let mode='show';  // 'show' = spectacle, 'train' = entraînement
 try{const v=+localStorage.getItem('fc-pos');if(v>=1&&v<=4)indPos=v;}catch(e){}
 try{const l=localStorage.getItem('fc-lang');if(l==='fr'||l==='en')lang=l;}catch(e){}
-try{const m=localStorage.getItem('fc-mode');if(m==='show'||m==='train')mode=m;}catch(e){}
+try{const m=localStorage.getItem('fc-mode');if(m==='show'||m==='train'||m==='quiz')mode=m;}catch(e){}
 const save=(k,v)=>{try{localStorage.setItem(k,v);}catch(e){}};
 
 const key=c=>c.s*13+c.r;
@@ -279,7 +285,7 @@ function encode(cards){
 
 function run(){
   const res=encode(picked);
-  if(mode==='show'){showTable(res);return;}
+  if(mode!=='train'){showTable(res);return;}
   const sh=document.getElementById('shown');sh.innerHTML='';
   res.order.forEach((c,i)=>{const p=document.createElement('div');p.className='pos';
     const n=document.createElement('span');n.textContent=i+1;
@@ -297,11 +303,21 @@ function showTable(res){
   res.order.forEach(c=>r4.appendChild(cardEl(c)));
   const f=document.getElementById('flipFace');f.innerHTML='';f.appendChild(cardEl(res.hidden));
   flip.classList.remove('up');
+  document.getElementById('draw').hidden=mode!=='quiz';
+  document.getElementById('again').textContent=mode==='quiz'?'Quitter':'Rejouer';
   show.hidden=false;document.documentElement.style.overflow='hidden';
 }
 function turn(){flip.classList.toggle('up');}
 flip.addEventListener('click',turn);
 flip.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();turn();}});
+// Entraînement « Devin » : tirage aléatoire présenté comme au spectacle
+function draw(){
+  const all=[...Array(52).keys()];
+  for(let i=all.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[all[i],all[j]]=[all[j],all[i]];}
+  picked=all.slice(0,5).map(k=>({r:k%13,s:Math.floor(k/13)}));
+  render();showTable(encode(picked));
+}
+document.getElementById('draw').onclick=draw;
 document.getElementById('again').onclick=()=>{
   show.hidden=true;document.documentElement.style.overflow='';
   picked=[];document.getElementById('result').hidden=true;render();window.scrollTo(0,0);
@@ -317,7 +333,8 @@ function seg(id,opts,cur,onPick){
   });
 }
 function buildSettings(){
-  seg('segMode',[['show','Spectacle'],['train','Entraînement']],mode,v=>{mode=v;save('fc-mode',v);refresh();});
+  seg('segMode',[['show','Spectacle'],['train','Entraînement'],['quiz','Devin']],mode,v=>{
+    mode=v;save('fc-mode',v);refresh();if(v==='quiz'){secret.hidden=true;draw();}});
   seg('segLang',[['fr','FR'],['en','EN']],lang,v=>{lang=v;save('fc-lang',v);refresh();});
   seg('segPos',[[1,'1'],[2,'2'],[3,'3'],[4,'4']],indPos,v=>{indPos=v;save('fc-pos',v);refresh();});
 }
