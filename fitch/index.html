@@ -12,7 +12,7 @@
 :root{
   --bg:#eef0ec; --surface:#ffffff; --fg:#1d2420; --muted:#5d6a63; --line:#cfd6d1;
   --felt:#21473a; --felt-fg:#e9f1ec; --accent:#c8962f;
-  --card:#ffffff; --card-edge:#cfc9bb; --red:#d40000; --black:#000000;
+  --card:#ffffff; --card-edge:#cfc9bb; --table-a:#2f5e4b; --table-b:#163628; --back:#8e1f2d; --red:#d40000; --black:#000000;
   --f-display:"Bodoni Moda", Georgia, "Times New Roman", serif;
   --f-body:"Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
 }
@@ -98,7 +98,32 @@ section{background:var(--surface);border:1px solid var(--line);border-radius:12p
 .seg button[aria-pressed="true"]{background:var(--felt);color:var(--felt-fg)}
 .seg button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .credit{font-size:.75rem;color:var(--muted);margin:0}
-@media (prefers-reduced-motion:reduce){.deck button{transition:none}}
+/* ---- Mode spectacle : tapis plein écran ---- */
+#show{position:fixed;inset:0;z-index:20;background:radial-gradient(ellipse at 50% 38%,var(--table-a),var(--table-b) 78%);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(24px,6vh,48px);
+  padding-block:env(safe-area-inset-top,0px) env(safe-area-inset-bottom,0px);
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+#show[hidden]{display:none}
+#show .row4{display:flex;gap:min(2.5vw,14px);justify-content:center}
+#show .row4 .card{--w:min(20vw,110px);box-shadow:0 3px 10px rgba(0,0,0,.35)}
+.flip{width:min(24vw,128px);aspect-ratio:5/7;perspective:900px;cursor:pointer;-webkit-tap-highlight-color:transparent;
+  user-select:none;-webkit-user-select:none}
+.flip:focus-visible{outline:2px solid var(--accent);outline-offset:4px;border-radius:8px}
+.flip .inner{position:relative;width:100%;height:100%;transition:transform .7s cubic-bezier(.3,.7,.3,1);transform-style:preserve-3d}
+.flip.up .inner{transform:rotateY(180deg)}
+.flip .side{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden}
+.flip .side.face{transform:rotateY(180deg)}
+.flip .side.face .card{--w:100%;width:100%;height:100%;box-shadow:0 4px 14px rgba(0,0,0,.4)}
+.flip .side.back{border-radius:8%/5.7%;border:max(3px,.25em) solid #fff;font-size:min(3vw,14px);
+  background:
+    repeating-linear-gradient(45deg,rgba(255,255,255,.22) 0 1.5px,transparent 1.5px 9px),
+    repeating-linear-gradient(-45deg,rgba(255,255,255,.22) 0 1.5px,transparent 1.5px 9px),
+    var(--back);
+  box-shadow:inset 0 0 0 3px var(--back),inset 0 0 0 4.5px rgba(255,255,255,.55),0 4px 14px rgba(0,0,0,.4)}
+.again{position:absolute;bottom:calc(14px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);
+  font:500 .85rem var(--f-body);color:rgba(255,255,255,.45);background:none;border:0;padding:10px 16px;cursor:pointer}
+.again:focus-visible{outline:2px solid var(--accent);border-radius:6px}
+@media (prefers-reduced-motion:reduce){.deck button,.flip .inner{transition:none}}
 </style>
 </head>
 <body>
@@ -108,6 +133,10 @@ section{background:var(--surface);border:1px solid var(--line);border-radius:12p
     <div class="head">
       <h1>Tour de Fitch Cheney</h1>
       <button class="btn" id="hide">Cacher</button>
+    </div>
+    <div class="setting">
+      <span id="modelbl">Mode</span>
+      <div class="seg" id="segMode" role="group" aria-labelledby="modelbl"></div>
     </div>
     <div class="setting">
       <span id="langlbl">Index des cartes</span>
@@ -150,6 +179,14 @@ section{background:var(--surface);border:1px solid var(--line);border-radius:12p
   </section>
 </main>
 
+<div id="show" hidden>
+  <div class="row4" id="show4"></div>
+  <div class="flip" id="flip" role="button" tabindex="0" aria-label="Retourner la carte">
+    <div class="inner"><div class="side back"></div><div class="side face" id="flipFace"></div></div>
+  </div>
+  <button class="again" id="again">Rejouer</button>
+</div>
+
 <script>
 const SUITS=[{s:'♣︎',f:'C',n:'trèfle',c:'b'},{s:'♦︎',f:'D',n:'carreau',c:'r'},
              {s:'♥︎',f:'H',n:'cœur',c:'r'},{s:'♠︎',f:'S',n:'pique',c:'b'}];
@@ -160,8 +197,10 @@ const PERMS={1:'PMG',2:'PGM',3:'MPG',4:'MGP',5:'GPM',6:'GMP'};
 let picked=[]; // {r:0..12, s:0..3}
 let indPos=2;  // position (1..4) de la carte de couleur
 let lang='fr';
+let mode='show';  // 'show' = spectacle, 'train' = entraînement
 try{const v=+localStorage.getItem('fc-pos');if(v>=1&&v<=4)indPos=v;}catch(e){}
 try{const l=localStorage.getItem('fc-lang');if(l==='fr'||l==='en')lang=l;}catch(e){}
+try{const m=localStorage.getItem('fc-mode');if(m==='show'||m==='train')mode=m;}catch(e){}
 const save=(k,v)=>{try{localStorage.setItem(k,v);}catch(e){}};
 
 const key=c=>c.s*13+c.r;
@@ -240,6 +279,7 @@ function encode(cards){
 
 function run(){
   const res=encode(picked);
+  if(mode==='show'){showTable(res);return;}
   const sh=document.getElementById('shown');sh.innerHTML='';
   res.order.forEach((c,i)=>{const p=document.createElement('div');p.className='pos';
     const n=document.createElement('span');n.textContent=i+1;
@@ -249,6 +289,23 @@ function run(){
   const r=document.getElementById('result');r.hidden=false;
   r.scrollIntoView({behavior:'smooth',block:'nearest'});
 }
+
+// ---- Mode spectacle ----
+const show=document.getElementById('show'), flip=document.getElementById('flip');
+function showTable(res){
+  const r4=document.getElementById('show4');r4.innerHTML='';
+  res.order.forEach(c=>r4.appendChild(cardEl(c)));
+  const f=document.getElementById('flipFace');f.innerHTML='';f.appendChild(cardEl(res.hidden));
+  flip.classList.remove('up');
+  show.hidden=false;document.documentElement.style.overflow='hidden';
+}
+function turn(){flip.classList.toggle('up');}
+flip.addEventListener('click',turn);
+flip.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();turn();}});
+document.getElementById('again').onclick=()=>{
+  show.hidden=true;document.documentElement.style.overflow='';
+  picked=[];document.getElementById('result').hidden=true;render();window.scrollTo(0,0);
+};
 
 function seg(id,opts,cur,onPick){
   const s=document.getElementById(id);s.innerHTML='';
@@ -260,6 +317,7 @@ function seg(id,opts,cur,onPick){
   });
 }
 function buildSettings(){
+  seg('segMode',[['show','Spectacle'],['train','Entraînement']],mode,v=>{mode=v;save('fc-mode',v);refresh();});
   seg('segLang',[['fr','FR'],['en','EN']],lang,v=>{lang=v;save('fc-lang',v);refresh();});
   seg('segPos',[[1,'1'],[2,'2'],[3,'3'],[4,'4']],indPos,v=>{indPos=v;save('fc-pos',v);refresh();});
 }
